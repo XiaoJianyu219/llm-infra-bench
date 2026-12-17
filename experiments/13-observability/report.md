@@ -231,13 +231,14 @@ decode / preprocess / nms / restore 与 `day07_batch_fp16.engine`（动态 batch
 | 9 | 投机解码 | **没做过** | 「我测过它成立的前提，没测过方法」 |
 
 **第 9 题的写法是本节的重点**：它不回避，而是给出**相邻的实测**——
-Day 01 的「batch=1 的 TPOT 17.3 ms ≈ 权重读取下限 17.8 ms，算力大量闲置」
+Day 01 的「batch=1 的 TPOT 17.3 ms，权重读取下限 16.0 ms，算力大量闲置」
+（下限原写 17.8 ms，2026-12-17 更正，见 [01](../01-inference-baseline/report.md)）
 和 Day 02 的「有无 KV cache 前向 token 数差 58.6× 而耗时只差 2.10×」——
 **这两条正好是投机解码成立的前提**，最后再说「我会怎么去验证」。
 
 `results/qa_boundaries.md` 把边界单列一节，分三类：
 **A 完全没做过只有原理**（投机解码、MoE、TP/PP、真实千卡、MIG/MPS、AWQ）、
-**B 做了一半或只有推算**（PagedAttention 收益、NVLink 外推、异步写、FP8 反量化开销、
+**B 做了一半或只有推算**（PagedAttention 收益、NVLink 外推、异步写、FP8 在 batch=1 没变快的原因、
 GPU 节点调度、ZeRO-3 prefetch 根因、cudnn 后端、nsys/ncu 级证据）、
 **C 被我自己推翻过的结论**（Day 05 的长宽比解释、Day 04 的带宽模型预测、Day 07 的 NMS 预测）。
 **C 类是主动讲的加分项，它证明会回头查自己的账。**

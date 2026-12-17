@@ -3,6 +3,8 @@
 每条一行，带出处。**完整版（Day01–12 全部可用结论，约 200 条）在
 [experiments/13-observability/results/facts.md](../experiments/13-observability/results/facts.md)**，
 这里是其中最值得先看的二十条。
+（完整版里 Day 01 的带宽下限和 Day 04 的 FP8 归因还是旧说法，
+以 [01](../experiments/01-inference-baseline/report.md)、[04](../experiments/04-fp8-quantization/report.md) 两份报告的更正为准。）
 
 读之前先看 [methodology.md](methodology.md) 的四条口径，尤其是"三台机器不可混比"。
 
@@ -51,10 +53,11 @@ FP8 权重 16.65→10.18 GiB（−38.9%），KV cache 3.05→9.52 GiB（**+212%*
 **总占用几乎不变**（21,985 vs 22,041 MiB）。权重占比 75%→46%，KV 占比 14%→43%。
 → [04](../experiments/04-fp8-quantization/report.md)
 
-**9. FP8 的 +25% 吞吐里，带宽侧贡献是零。**
-按带宽模型预测 batch=1 的 TPOT 会降到 10.5 ms，**实测 17.8 ms，预测失败**——
-weight-only 量化的反量化开销是每步固定的纯计算项，在 batch=1 时抵消了访存收益。
-**若负载以单请求低并发为主，FP8 的 decode 一点都不会变快。**
+**9. FP8 的 +25% 吞吐来自每一步更快，不是 KV 池变大；batch=1 时一点没变快。**
+并发 64 时 FP8 的 KV 占用只有 20–35%，多出来的池子没有用上，TPOT 从 31.6 降到 25.9 ms。
+而按带宽模型预测 batch=1 的 TPOT 会降到 10.5 ms，**实测 17.8 ms，预测失败**，原因还没有定位：
+启动日志显示走的是默认配置、没有针对 4090 调优的 W8A8 kernel。
+（2026-12-17 更正：原来写的"weight-only 量化的反量化开销"不成立。）
 → [04](../experiments/04-fp8-quantization/report.md)
 
 ---

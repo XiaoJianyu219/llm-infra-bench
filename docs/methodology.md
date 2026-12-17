@@ -17,7 +17,7 @@
 
 | 实验 | 预测 | 实测 |
 |---|---|---|
-| [04](../experiments/04-fp8-quantization/) | 按显存带宽模型，FP8 的 batch=1 TPOT 应降到 10.5 ms | **17.8 ms**，模型缺了 weight-only 量化的反量化项 |
+| [04](../experiments/04-fp8-quantization/) | 按显存带宽模型，FP8 的 batch=1 TPOT 应降到 10.5 ms | **17.8 ms**，原因还没有定位（当时归因于 weight-only 的反量化，后来查启动日志发现走的是 W8A8，归因作废） |
 | [05](../experiments/05-onnx-tensorrt-deployment/) → [06](../experiments/06-int8-explicit-quantization/) | 精度收益来自 `rect=True` 的长宽比 letterbox | 核验真实张量后发现**数据全是正方形**，机制是四边各补 16 px 灰边 |
 | [07](../experiments/07-end-to-end-serving/) | NMS 是最大单段、是新瓶颈 | 最大单段是 **preprocess 15.441 ms**，NMS 只有 2.279 ms |
 

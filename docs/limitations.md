@@ -11,12 +11,12 @@
 
 | 内容 | 为什么没做 | 相邻的实测（可以当作它的前提或类比） |
 |---|---|---|
-| **投机解码** | 没实现 | [01](../experiments/01-inference-baseline/) 实测 batch=1 的 TPOT 17.3 ms ≈ 权重读取下限 17.8 ms，**算力确实大量闲置**——这是它成立的前提，但方法本身没测 |
+| **投机解码** | 没实现 | [01](../experiments/01-inference-baseline/) 实测 batch=1 的 TPOT 17.3 ms，权重读取下限 16.0 ms，**算力确实大量闲置**——这是它成立的前提，但方法本身没测 |
 | **MoE 并行** | 没有 MoE 模型与多机环境 | [11](../experiments/11-fault-tolerance/) 实测过"掉队者"这个机制的一般形式：同步操作的耗时是所有 rank 里最慢的那个 |
 | **张量并行 / 流水线并行** | **单机双卡做不了有意义的对照** | [09](../experiments/09-parallel-strategies/) 实测本机 all-reduce 只有 15.3 GB/s、是卡内的 1/60，可以说清"为什么不能做"，但说不清"做了会怎样" |
 | **真实千卡集群** | 最大只到 2 张卡 | [11](../experiments/11-fault-tolerance/) 的千卡数字全是外推，见下节 |
 | **MIG / MPS** | 消费级 4090 不支持 MIG | [12](../experiments/12-containers-and-kubernetes/) 实测了 Kubernetes 这一侧的后果（扩展资源必须 requests==limits、只能整数） |
-| **AWQ / GPTQ 等 4bit** | [04](../experiments/04-fp8-quantization/) 明确记录"AWQ-4bit arm 未跑" | 同一天测过 FP8 的 weight-only，**反量化开销在 batch=1 时抵消了访存收益**；4bit 的反量化开销只会更大——但这是推论不是实测 |
+| **AWQ / GPTQ 等 4bit** | [04](../experiments/04-fp8-quantization/) 明确记录"AWQ-4bit arm 未跑" | 同一天测过 FP8（W8A8 块量化），**batch=1 的 TPOT 没有变快，原因未定位**；4bit 是 weight-only，计算前要先反量化，batch=1 会不会变快没有测过 |
 | **PagedAttention 的开关对照** | vLLM 里分页是默认且不可关 | [02](../experiments/02-kv-cache-and-serving-params/) 量化了它针对的那个浪费：`max-model-len` 减半使 `Maximum concurrency` 从 2.71× 跳到 5.36×，**而实测吞吐在噪声内** |
 | **GPU 节点上的 K8s 调度** | 没有 GPU 节点、没有 device plugin | [12](../experiments/12-containers-and-kubernetes/) 写了 manifest 与论述，**明确标注"未在真实 GPU 节点上验证"，未伪造任何 kubectl 输出** |
 
@@ -58,7 +58,7 @@
 |---|---|---|
 | ZeRO-3 的 prefetch 为什么没生效（[09](../experiments/09-parallel-strategies/) §8） | 重叠系数 0.76、GPU 空泡 23.8%、通信 kernel 启动 405 次 vs FSDP 258 次 | **没扫过 `stage3_prefetch_bucket_size` / `stage3_max_live_parameters`**，不知道能不能调好 |
 | cudnn attention 后端（[08](../experiments/08-single-gpu-profiling/) §4.3） | 指定 cudnn 后**实际执行的是 flash kernel** | "cudnn attention 更快与否"**本身没测到** |
-| FP8 的反量化开销（[04](../experiments/04-fp8-quantization/)） | 6–7 ms，**由抵消关系反推** | 不是直接测量；直接验证需要 profiler 逐 kernel 计时 |
+| FP8 在 batch=1 为什么没变快（[04](../experiments/04-fp8-quantization/)） | 权重字节少了 39%，TPOT 却是 17.2→17.8 ms；启动日志显示走的是默认配置、未调优的 W8A8 kernel | **没有逐 kernel 计时**，不知道时间花在哪里 |
 | SIGSTOP 之后那段 92 秒尾巴（[11](../experiments/11-fault-tolerance/) §6.2） | 由 dump + watchdog 退出 + agent 发现 abort 三段构成 | **没有逐段定位到各自由哪个变量控制** |
 
 ---
@@ -87,8 +87,11 @@
 
 1. **[04](../experiments/04-fp8-quantization/)**：用显存带宽模型预测 FP8 的 batch=1 TPOT 会从
    17.2 降到 10.5 ms，**实测 17.8 ms，预测失败**。
-   修正后的模型是 `TPOT ≈ 权重字节/带宽 + 反量化开销 + batch 相关算力项`。
+   当时的修正是在模型里加一项"反量化开销"，**这个修正在 2026-12-17 也被推翻**：
+   启动日志显示走的是 W8A8 kernel，没有反量化这一步，原因还没有定位。
    原模型在"改变 batch"和"改变硬件"两个维度上都外推成功过，**在"改变权重 dtype"这一维上失败**。
+   同一份报告里的"TTFT −47%"和"KV 池变大带来 +25%"也一并作废，
+   见 [04](../experiments/04-fp8-quantization/report.md) 的更正一节。
 
 2. **[05](../experiments/05-onnx-tensorrt-deployment/) → [06](../experiments/06-int8-explicit-quantization/)**：
    把一处 +0.0379 mAP 的收益归因于"按原图长宽比 letterbox、padding 少"，
